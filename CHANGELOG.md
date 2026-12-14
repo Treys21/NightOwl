@@ -1,5 +1,9 @@
 # Changelog
 
+## 3.19.0
+
+- Season has a new Draft tab with the full rookie draft order for each dynasty or keeper league: every round, who holds each pick now (trades included), your picks highlighted, and each team's projected slot with its #1 and top-3 odds. It uses the same 30% wins / 70% max points formula and Linear/Inverse switch as before.
+
 ## 3.18.0
 
 - Prices no longer come from KeepTradeCut. Dynasty values are built from Sleeper's own search rank, age and position, with coefficients fitted on about 5,000 real dynasty trades (against look-alike swaps), so the extension no longer contacts any other price site.
