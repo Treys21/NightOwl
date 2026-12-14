@@ -36,6 +36,7 @@ globalThis.NightOwl = globalThis.NightOwl || {};
         <div class="tabs se-mode" role="group" aria-label="Season view">
           <button type="button" class="tab" data-mode="now" title="Standings and draft order as things stand">Now</button>
           <button type="button" class="tab" data-mode="projected" title="Play out the rest of the season and the playoffs from projected lineups">Projected</button>
+          <button type="button" class="tab" data-mode="draft" title="Full rookie draft order, every round, with traded picks and projected slots">Draft</button>
           <button type="button" class="tab" data-mode="path" title="Your remaining opponents, what you need, and how much the next game matters">Path</button>
           <button type="button" class="tab" data-mode="recap" title="What the bench cost you, your MVP, your best add and trades">Recap</button>
         </div>
@@ -203,13 +204,14 @@ globalThis.NightOwl = globalThis.NightOwl || {};
         state.projections.clear();
         extras().clear();
         render();
-        if (state.mode === 'projected' || state.mode === 'path') runProjections();
+        if (needsProjections()) runProjections();
         if (state.mode === 'recap') extras().runRecaps();
       }
     }
   }
 
-  const { block: leagueBlock, nameOf, record, signedTenth } = NightOwl.seasonLeagues.create({ state });
+  const { block: leagueBlock, draftBlock, nameOf, record, signedTenth } = NightOwl.seasonLeagues.create({ state });
+  const needsProjections = () => state.mode === 'projected' || state.mode === 'path' || state.mode === 'draft';
 
   function render() {
     if (!root) return;
@@ -242,6 +244,13 @@ globalThis.NightOwl = globalThis.NightOwl || {};
       <div class="${sum.luck > 0.05 ? 'up' : sum.luck < -0.05 ? 'down' : ''}"><b>${signedTenth(sum.luck)}</b><span>wins of luck</span></div>
       <div><b>${sum.in} of ${state.leagues.length}</b><span>in playoff spots</span></div>
     </div>`);
+    if (state.mode === 'draft') {
+      const drafting = state.leagues.filter((league) => league.draft);
+      dom.setHtml(elementById('se-body'), drafting.length
+        ? drafting.map(draftBlock).join('')
+        : '<p class="muted small empty">None of your leagues has a rookie draft. Redraft leagues start fresh each year.</p>');
+      return;
+    }
     const block = state.mode === 'path' ? extras().pathBlock : state.mode === 'recap' ? extras().recapBlock : leagueBlock;
     dom.setHtml(elementById('se-body'), state.leagues.map(block).join(''));
   }
@@ -269,7 +278,7 @@ globalThis.NightOwl = globalThis.NightOwl || {};
       state.mode = button.dataset.mode;
       storage.set({ 'season.settings': { draftMethod: state.draftMethod, mode: state.mode } });
       render();
-      if (state.mode === 'projected' || state.mode === 'path') runProjections().then(() => state.mode === 'path' && extras().runPaths());
+      if (needsProjections()) runProjections().then(() => state.mode === 'path' && extras().runPaths());
       if (state.mode === 'recap') extras().runRecaps();
     });
     elementById('se-body').addEventListener('click', (event) => {
@@ -277,13 +286,13 @@ globalThis.NightOwl = globalThis.NightOwl || {};
       if (!button || button.dataset.method === state.draftMethod) return;
       state.draftMethod = button.dataset.method;
       storage.set({ 'season.settings': { draftMethod: state.draftMethod, mode: state.mode } });
-      if (state.mode === 'projected') { state.projections.clear(); runProjections(); }
+      if (state.mode === 'projected' || state.mode === 'draft') { state.projections.clear(); runProjections(); }
       render();
     });
     dom.trackOpenDetails(elementById('se-body'), state.open);
     render();
     if (Date.now() - state.loadedAt > REFRESH_MS / 2) refresh();
-    else if (state.mode === 'projected' || state.mode === 'path') runProjections().then(() => state.mode === 'path' && extras().runPaths());
+    else if (needsProjections()) runProjections().then(() => state.mode === 'path' && extras().runPaths());
     else if (state.mode === 'recap') extras().runRecaps();
     state.timer = setInterval(() => {
       if (Date.now() - state.loadedAt >= (state.live ? LIVE_REFRESH_MS : REFRESH_MS) - 1000) refresh();

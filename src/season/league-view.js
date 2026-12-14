@@ -175,6 +175,74 @@ globalThis.NightOwl = globalThis.NightOwl || {};
       </section>`;
     }
 
+    // Draft tab: the full board (every round) by the live order, with the projected slot beside it.
+    function draftModeBlock(league) {
+      const me = league.me.rosterId;
+      const over = league.raw.next >= league.raw.playoffStart;
+      const projectedLeague = over ? null : state.projections.get(league.leagueId);
+      const projected = projectedLeague && !projectedLeague.error ? projectedLeague : null;
+      const projectedPicks = projected ? new Map(projection.projectedDraft(projected, { method: state.draftMethod }).map((pick) => [pick.rosterId, pick])) : null;
+      const board = season.draftBoard(draftPicks(league), league.draft.rounds, league.draft.owner);
+      const held = season.heldPicks(board, me);
+      const mySlot = board.find((row) => row.rosterId === me);
+      const myProjected = projectedPicks && projectedPicks.get(me);
+      const weight = Math.round(season.DRAFT_WIN_WEIGHT * 100);
+      const rounds = board.length ? board[0].cells.length : 0;
+      const showProjected = !over;
+      // '…' while projections are still running; '–' once they failed or never will.
+      const waiting = !projectedLeague && state.projecting ? '…' : '–';
+      const projectedCell = (rosterId) => {
+        if (!projectedPicks) return waiting;
+        const pick = projectedPicks.get(rosterId);
+        const team = projected.teams[rosterId];
+        const title = team.pickOdds ? `#1 pick ${oddsLabel(firstPickOdds(team))} · top 3 ${oddsLabel(topThreePickOdds(team))} · average pick ${tenths(team.avgPick)}` : '';
+        return `<span title="${escapeHtml(title)}">${pick.pick}</span>`;
+      };
+      const oddsCell = (rosterId, odds) => (projected && projected.teams[rosterId].pickOdds ? oddsLabel(odds(projected.teams[rosterId])) : waiting);
+      const cell = (entry, row) => {
+        const holder = entry.traded ? nameOf(league, entry.holder) : null;
+        const title = `Pick ${pickLabel(entry.round, entry.slot)} (#${entry.overall} overall): ${holder ? `${escapeHtml(row.row.name)}'s pick, held by ${escapeHtml(holder)}` : `held by ${escapeHtml(row.row.name)}`}`;
+        return `<td class="sd-pick${entry.holder === me ? ' me' : ''}${entry.traded ? ' traded' : ''}" title="${title}">${holder ? `<span class="sd-holder">${escapeHtml(holder)}</span>` : '<span class="muted">own</span>'}</td>`;
+      };
+      const table = `<div class="sd-scroll"><table class="se-table sd-board">
+        <thead><tr><th title="Round 1 slot, as things stand">Pick</th><th>Team</th>${showProjected ? '<th title="Projected slot on end-of-season numbers (hover for odds)">Proj.</th><th class="sd-opt" title="Chance of the first overall pick">#1</th><th class="sd-opt" title="Chance of a top-3 pick">Top 3</th>' : ''}${Array.from({ length: rounds }, (_, i) => `<th title="Who holds the round ${i + 1} pick">R${i + 1}</th>`).join('')}</tr></thead>
+        <tbody>${board.map((row) => `
+          <tr class="${row.rosterId === me ? 'mine' : ''}">
+            <td>${pickLabel(1, row.pick)}</td>
+            <td class="se-team">${escapeHtml(row.row.name)}<span class="se-via">${shortNumber(row.wins)} W · ${row.max ? tenths(row.max) : '–'} max</span></td>
+            ${showProjected ? `<td>${projectedCell(row.rosterId)}</td><td class="sd-opt">${oddsCell(row.rosterId, firstPickOdds)}</td><td class="sd-opt">${oddsCell(row.rosterId, topThreePickOdds)}</td>` : ''}
+            ${row.cells.map((entry) => cell(entry, row)).join('')}
+          </tr>`).join('')}</tbody>
+      </table></div>`;
+      const heldLabel = held.length ? held.map((entry) => pickLabel(entry.round, entry.slot)).join(', ') : 'none';
+      return `<details class="se-league" data-id="${escapeHtml(league.leagueId)}"${state.open.has(league.leagueId) ? ' open' : ''}>
+        <summary>
+          <div class="se-head">
+            <span class="se-name">${escapeHtml(league.name)}</span>
+            <span class="se-rank" title="Your own round 1 slot ${over ? 'in the final order' : 'if the season ended now'}">${mySlot ? `${over ? '' : 'now '}${pickLabel(1, mySlot.pick)}` : ''}</span>
+          </div>
+          <div class="se-kpis">
+            ${kpi(mySlot ? pickLabel(1, mySlot.pick) : '–', over ? 'your slot' : 'your slot now', { title: `Your own slot by the ${over ? 'final' : 'live'} order` })}
+            ${over ? kpi(held.length ? pickLabel(held[0].round, held[0].slot) : '–', 'best pick', { title: 'Your earliest pick in the final order' }) : kpi(myProjected ? pickLabel(1, myProjected.pick) : waiting, 'proj. slot', { title: 'Your slot on projected end-of-season wins and max points' })}
+            ${over ? kpi(String(held.filter((entry) => entry.round === 1).length), '1sts held') : kpi(projected && projected.teams[me] && projected.teams[me].pickOdds ? oddsLabel(topThreePickOdds(projected.teams[me])) : waiting, 'top-3 odds', { title: 'Chance your own pick lands in the top 3' })}
+            ${kpi(String(held.length), `${league.draft.season} picks`, { title: `You hold: ${heldLabel}` })}
+          </div>
+        </summary>
+        <section class="se-draft">
+          <div class="se-draft-head">
+            <div><b>${league.draft.season} draft order</b><span class="muted small">${over ? 'final regular season' : league.live ? 'live, if the season ended now' : 'if the season ended now'}</span></div>
+            <div class="tabs" role="group" aria-label="Draft order method">${Object.entries(METHODS).map(([key, method]) => `
+              <button type="button" class="tab${state.draftMethod === key ? ' on' : ''}" data-method="${key}" aria-pressed="${state.draftMethod === key}" title="${escapeHtml(method.blurb)}">${method.label}</button>`).join('')}
+            </div>
+          </div>
+          ${table}
+          <p class="muted small se-note">${weight}% wins + ${100 - weight}% max points, worst first; every round goes in the same order. ${escapeHtml(METHODS[state.draftMethod].blurb)}${league.live ? ` Week ${league.live} counts as if it ended now.` : ''}
+            ${showProjected ? `Proj. is the slot on projected end-of-season numbers from ${SIMS.toLocaleString()} simulated seasons.` : ''}
+            You hold <b>${heldLabel}</b>.</p>
+        </section>
+      </details>`;
+    }
+
     function bracketBlock(league, projected) {
       if (!projected.bracket) return '';
       const side = (entrant, chance) => (entrant
@@ -241,7 +309,7 @@ globalThis.NightOwl = globalThis.NightOwl || {};
       </details>`;
     }
 
-    return { block: leagueBlock, nameOf, record, signedTenth };
+    return { block: leagueBlock, draftBlock: draftModeBlock, nameOf, record, signedTenth };
   }
 
   NightOwl.seasonLeagues = { create };

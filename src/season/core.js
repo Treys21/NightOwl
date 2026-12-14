@@ -263,6 +263,31 @@ globalThis.NightOwl = globalThis.NightOwl || {};
     return (round, rosterId) => owners.get(`${round}:${rosterId}`) ?? rosterId;
   }
 
+  // Every pick of a linear rookie draft: one row per round-1 slot, one cell per round,
+  // with whoever holds that pick now (trades included).
+  function draftBoard(picks, rounds, owner) {
+    const teams = picks.length;
+    return picks.map((pick) => Object.assign({}, pick, {
+      cells: Array.from({ length: rounds }, (_, i) => {
+        const round = i + 1;
+        const holder = owner(round, pick.rosterId);
+        return { round, slot: pick.pick, overall: i * teams + pick.pick, holder, traded: holder !== pick.rosterId };
+      })
+    }));
+  }
+
+  function heldPicks(board, rosterId) {
+    const out = [];
+    const rounds = board.length ? board[0].cells.length : 0;
+    for (let round = 1; round <= rounds; round++) {
+      for (const row of board) {
+        const cell = row.cells[round - 1];
+        if (cell.holder === rosterId) out.push(cell);
+      }
+    }
+    return out;
+  }
+
   const percentile = (value, all) => {
     const below = all.filter((otherValue) => otherValue < value).length;
     const equal = all.filter((otherValue) => otherValue === value).length;
@@ -293,7 +318,7 @@ globalThis.NightOwl = globalThis.NightOwl || {};
 
   NightOwl.season = {
     optimal, biggestMiss, allPlay, standings, outlook, winProbability, phi, teamStrength, playoffOdds, hash, rng,
-    asItStands, weeksRecorded, draftOrder, pickOwners, powerRatings, DRAFT_WIN_WEIGHT
+    asItStands, weeksRecorded, draftOrder, pickOwners, draftBoard, heldPicks, powerRatings, DRAFT_WIN_WEIGHT
   };
 })(globalThis.NightOwl);
 

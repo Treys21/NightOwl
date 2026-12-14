@@ -174,3 +174,21 @@ test('power ratings: the best, steadiest, hottest team rates highest', () => {
   assert.ok(ratings[1] > ratings[3] && ratings[1] > ratings[2], JSON.stringify(ratings));
   assert.ok(Object.values(ratings).every((rating) => rating >= 0 && rating <= 100));
 });
+
+test('draftBoard lists every round with the current holder', () => {
+  const picks = season.draftOrder([
+    { rosterId: 1, wins: 8, max: 1500 },
+    { rosterId: 2, wins: 3, max: 1200 },
+    { rosterId: 3, wins: 5, max: 1300 }
+  ]);
+  const owner = season.pickOwners([{ season: '2027', round: 2, roster_id: 2, owner_id: 1 }], 2027);
+  const board = season.draftBoard(picks, 3, owner);
+  assert.deepStrictEqual(board.map((row) => row.rosterId), [2, 3, 1]);
+  assert.strictEqual(board[0].cells.length, 3);
+  assert.deepStrictEqual(board[0].cells[1], { round: 2, slot: 1, overall: 4, holder: 1, traded: true });
+  assert.strictEqual(board[0].cells[0].traded, false);
+  assert.strictEqual(board[2].cells[2].overall, 9);
+  const mine = season.heldPicks(board, 1);
+  assert.deepStrictEqual(mine.map((cell) => `${cell.round}.${cell.slot}`), ['1.3', '2.1', '2.3', '3.3']);
+  assert.deepStrictEqual(season.heldPicks(board, 2).map((cell) => `${cell.round}.${cell.slot}`), ['1.1', '3.1']);
+});

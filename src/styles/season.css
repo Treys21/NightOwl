@@ -133,3 +133,17 @@
 .sr-rows.up .sr-pts { color: var(--teal); }
 .sr-rows.down .sr-pts { color: var(--pink); }
 .sr-face { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; flex: none; background: rgba(128,128,128,.2); }
+
+/* Draft tab: full board, one column per round */
+.sd-scroll { overflow-x: auto; }
+.sd-board td, .sd-board th { white-space: nowrap; }
+.sd-board td:first-child, .sd-board th:first-child { width: 36px; color: var(--sub); }
+.sd-board .se-team { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+.sd-board tr.mine .se-team { color: var(--text); font-weight: 600; }
+.sd-pick { max-width: 90px; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; }
+.sd-pick.traded .sd-holder { color: var(--text); }
+.sd-pick.me { background: var(--teal-soft); }
+.sd-pick.me .sd-holder, .sd-pick.me .muted { color: var(--teal); font-weight: 600; }
+@container card (max-width: 520px) {
+  .sd-board .sd-opt { display: none; }
+}
